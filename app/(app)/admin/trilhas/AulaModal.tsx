@@ -8,7 +8,7 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { FileUp, X, FileText } from "lucide-react";
 import { adminAulas } from "@/lib/api/admin";
-import { getTrilha, type Aula, type Trilha } from "@/lib/api/conteudo";
+import { getAula, getTrilha, type Aula, type Trilha } from "@/lib/api/conteudo";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -36,6 +36,10 @@ const ALLOWED_DOC = [
   "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
 ];
 const MAX_DOC = 50 * 1024 * 1024;
+
+function driveViewUrl(fileId: string) {
+  return `https://drive.google.com/file/d/${fileId}/view`;
+}
 
 interface AulaModalProps {
   open: boolean;
@@ -73,6 +77,16 @@ export function AulaModal({
     ? [...targetTrack.modules].sort((a, b) => a.order - b.order)
     : [];
 
+  // Detalhe da aula em edição: traz a descrição e o arquivo do Drive.
+  const { data: detail } = useQuery({
+    queryKey: ["aula-edicao", editingAula?.id],
+    queryFn: () => getAula(editingAula!.id),
+    enabled: open && !!editingAula,
+    staleTime: 0,
+  });
+  const originalDriveUrl =
+    detail && !detail.is_doc && detail.drive_file_id ? driveViewUrl(detail.drive_file_id) : "";
+
   const {
     register,
     handleSubmit,
@@ -93,13 +107,13 @@ export function AulaModal({
       setTargetModuleId(moduleId);
       reset({
         title: editingAula?.title ?? "",
-        description: "",
-        drive_url: "",
+        description: detail?.description ?? "",
+        drive_url: originalDriveUrl,
         duration_minutes: editingAula?.duration_minutes ?? undefined,
         order: editingAula?.order ?? 0,
       });
     }
-  }, [open, trackId, moduleId, editingAula, reset]);
+  }, [open, trackId, moduleId, editingAula, reset, detail, originalDriveUrl]);
 
   function handleTrackChange(nextTrackId: string) {
     setTargetTrackId(nextTrackId);
@@ -197,15 +211,11 @@ export function AulaModal({
         <DialogHeader>
           <DialogTitle>{editingAula ? "Editar aula" : "Nova aula"}</DialogTitle>
         </DialogHeader>
-        <form
-          onSubmit={handleSubmit((d) => mut.mutate(d))}
-          className="space-y-4"
-          noValidate
-        >
+        <form onSubmit={handleSubmit((d) => mut.mutate(d))} className="space-y-4" noValidate>
           <div className="space-y-1.5">
             <Label>Título</Label>
             <Input {...register("title")} />
-            {errors.title && <p className="text-xs text-danger">{errors.title.message}</p>}
+            {errors.title && <p className="text-danger text-xs">{errors.title.message}</p>}
           </div>
 
           <div className="space-y-1.5">
@@ -213,10 +223,10 @@ export function AulaModal({
               <Label>{mode === "doc" ? "Documento" : "Descrição (opcional)"}</Label>
               <Tabs value={mode} onValueChange={(v) => setMode(v as "video" | "doc")}>
                 <TabsList className="h-7">
-                  <TabsTrigger value="video" className="text-xs px-2.5">
+                  <TabsTrigger value="video" className="px-2.5 text-xs">
                     Vídeo
                   </TabsTrigger>
-                  <TabsTrigger value="doc" className="text-xs px-2.5">
+                  <TabsTrigger value="doc" className="px-2.5 text-xs">
                     Doc
                   </TabsTrigger>
                 </TabsList>
@@ -235,18 +245,18 @@ export function AulaModal({
                   onChange={handleDocChange}
                 />
                 {docFile ? (
-                  <div className="flex items-center gap-2 rounded-lg border border-border bg-muted/40 p-3">
-                    <FileText className="size-5 text-muted-foreground shrink-0" />
-                    <div className="flex-1 min-w-0">
-                      <p className="text-sm font-medium truncate">{docFile.name}</p>
-                      <p className="text-xs text-muted-foreground">
+                  <div className="border-border bg-muted/40 flex items-center gap-2 rounded-lg border p-3">
+                    <FileText className="text-muted-foreground size-5 shrink-0" />
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-sm font-medium">{docFile.name}</p>
+                      <p className="text-muted-foreground text-xs">
                         {(docFile.size / 1024 / 1024).toFixed(2)} MB
                       </p>
                     </div>
                     <button
                       type="button"
                       onClick={clearDoc}
-                      className="size-7 rounded-full bg-background/80 flex items-center justify-center hover:bg-background"
+                      className="bg-background/80 hover:bg-background flex size-7 items-center justify-center rounded-full"
                     >
                       <X className="size-3.5" />
                     </button>
@@ -255,7 +265,7 @@ export function AulaModal({
                   <button
                     type="button"
                     onClick={() => fileRef.current?.click()}
-                    className="w-full h-24 rounded-lg border border-dashed border-border flex flex-col items-center justify-center gap-1 text-muted-foreground hover:text-foreground hover:border-foreground transition-colors"
+                    className="border-border text-muted-foreground hover:text-foreground hover:border-foreground flex h-24 w-full flex-col items-center justify-center gap-1 rounded-lg border border-dashed transition-colors"
                   >
                     <FileUp className="size-5" />
                     <span className="text-sm">Escolher documento</span>
@@ -293,10 +303,12 @@ export function AulaModal({
                 <select
                   value={targetTrackId}
                   onChange={(e) => handleTrackChange(e.target.value)}
-                  className="w-full h-9 rounded-lg border border-input bg-background text-foreground px-3 text-sm focus:outline-none focus:ring-2 focus:ring-ring/50"
+                  className="border-input bg-background text-foreground focus:ring-ring/50 h-9 w-full rounded-lg border px-3 text-sm focus:ring-2 focus:outline-none"
                 >
                   {trilhas.map((t) => (
-                    <option key={t.id} value={t.id}>{t.title}</option>
+                    <option key={t.id} value={t.id}>
+                      {t.title}
+                    </option>
                   ))}
                 </select>
               </div>
@@ -306,7 +318,7 @@ export function AulaModal({
                   value={targetModuleId}
                   onChange={(e) => setTargetModuleId(e.target.value)}
                   disabled={loadingModules}
-                  className="w-full h-9 rounded-lg border border-input bg-background text-foreground px-3 text-sm focus:outline-none focus:ring-2 focus:ring-ring/50 disabled:opacity-60"
+                  className="border-input bg-background text-foreground focus:ring-ring/50 h-9 w-full rounded-lg border px-3 text-sm focus:ring-2 focus:outline-none disabled:opacity-60"
                 >
                   <option value="">
                     {loadingModules
@@ -316,12 +328,14 @@ export function AulaModal({
                         : "Escolher módulo"}
                   </option>
                   {targetModules.map((m) => (
-                    <option key={m.id} value={m.id}>{m.title}</option>
+                    <option key={m.id} value={m.id}>
+                      {m.title}
+                    </option>
                   ))}
                 </select>
               </div>
               {isMoving && (
-                <p className="text-xs text-muted-foreground sm:col-span-2">
+                <p className="text-muted-foreground text-xs sm:col-span-2">
                   A aula vai para o fim do módulo escolhido.
                 </p>
               )}
@@ -332,7 +346,7 @@ export function AulaModal({
             <button
               type="button"
               onClick={() => onOpenChange(false)}
-              className="text-sm text-muted-foreground px-3"
+              className="text-muted-foreground px-3 text-sm"
             >
               Cancelar
             </button>

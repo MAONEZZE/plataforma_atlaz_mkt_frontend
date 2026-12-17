@@ -1,0 +1,55 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { render, screen, waitFor } from "@testing-library/react";
+import { beforeEach, expect, it, vi } from "vitest";
+import { getAula, type Aula, type AulaDetalhe } from "@/lib/api/conteudo";
+import { AulaModal } from "./AulaModal";
+
+vi.mock("@/lib/api/conteudo", () => ({ getAula: vi.fn(), getTrilha: vi.fn() }));
+vi.mock("@/lib/api/admin", () => ({
+  adminAulas: { create: vi.fn(), update: vi.fn(), uploadDocument: vi.fn() },
+}));
+vi.mock("sonner", () => ({ toast: { error: vi.fn(), success: vi.fn() } }));
+
+const LINK_ATUAL = "https://drive.google.com/file/d/abc123/view";
+const AULA: Aula = {
+  id: "a1", title: "Aula 1", duration_minutes: 30, order: 2, completed: false, is_doc: false,
+};
+const DETALHE: AulaDetalhe = {
+  id: "a1", module_id: "m1", title: "Aula 1", description: "Descrição atual",
+  drive_file_id: "abc123", document_url: null, is_doc: false, duration_minutes: 30,
+  completed: false, track: { id: "t1", title: "Trilha 1" }, next_lesson: null,
+};
+
+function renderModal(editingAula: Aula | null = AULA) {
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false, staleTime: 30_000 } },
+  });
+  render(
+    <QueryClientProvider client={client}>
+      <AulaModal
+        open
+        onOpenChange={vi.fn()}
+        moduleId="m1"
+        trackId="t1"
+        editingAula={editingAula}
+        trilhas={[]}
+        onSuccess={vi.fn()}
+      />
+    </QueryClientProvider>,
+  );
+  return client;
+}
+
+const campoLink = () => screen.getByPlaceholderText("https://drive.google.com/file/d/...");
+
+beforeEach(() => {
+  vi.resetAllMocks();
+  vi.mocked(getAula).mockResolvedValue(DETALHE);
+});
+
+it("preenche descrição e link do Drive ao editar uma aula em vídeo", async () => {
+  renderModal();
+
+  await waitFor(() => expect(campoLink()).toHaveValue(LINK_ATUAL));
+  expect(screen.getByDisplayValue("Descrição atual")).toBeInTheDocument();
+});
