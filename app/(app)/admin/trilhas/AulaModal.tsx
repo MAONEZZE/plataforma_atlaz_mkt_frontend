@@ -192,7 +192,7 @@ export function AulaModal({
       const payload = {
         title: data.title,
         description: data.description || undefined,
-        drive_url: data.drive_url,
+        ...(data.drive_url !== originalDriveUrl ? { drive_url: data.drive_url } : {}),
         is_doc: false,
         duration_minutes:
           typeof dur === "number" && Number.isFinite(dur) && dur >= 0 ? Math.floor(dur) : undefined,

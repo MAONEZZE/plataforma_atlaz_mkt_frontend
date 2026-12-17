@@ -1,6 +1,8 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { beforeEach, expect, it, vi } from "vitest";
+import { adminAulas } from "@/lib/api/admin";
 import { getAula, type Aula, type AulaDetalhe } from "@/lib/api/conteudo";
 import { AulaModal } from "./AulaModal";
 
@@ -96,4 +98,17 @@ it("avisa e bloqueia salvar quando a busca da aula falha", async () => {
     "Não foi possível carregar os dados da aula. Feche e tente novamente.",
   );
   expect(botaoSalvar()).toBeDisabled();
+});
+
+it("não envia o link do Drive quando ele não mudou", async () => {
+  const user = userEvent.setup();
+  vi.mocked(adminAulas.update).mockResolvedValue(undefined as never);
+  renderModal();
+
+  await waitFor(() => expect(campoLink()).toHaveValue(LINK_ATUAL));
+  await user.click(botaoSalvar());
+
+  await waitFor(() => expect(adminAulas.update).toHaveBeenCalledTimes(1));
+  const [, payload] = vi.mocked(adminAulas.update).mock.calls[0];
+  expect(payload).not.toHaveProperty("drive_url");
 });
