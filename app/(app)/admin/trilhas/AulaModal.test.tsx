@@ -12,12 +12,25 @@ vi.mock("sonner", () => ({ toast: { error: vi.fn(), success: vi.fn() } }));
 
 const LINK_ATUAL = "https://drive.google.com/file/d/abc123/view";
 const AULA: Aula = {
-  id: "a1", title: "Aula 1", duration_minutes: 30, order: 2, completed: false, is_doc: false,
+  id: "a1",
+  title: "Aula 1",
+  duration_minutes: 30,
+  order: 2,
+  completed: false,
+  is_doc: false,
 };
 const DETALHE: AulaDetalhe = {
-  id: "a1", module_id: "m1", title: "Aula 1", description: "Descrição atual",
-  drive_file_id: "abc123", document_url: null, is_doc: false, duration_minutes: 30,
-  completed: false, track: { id: "t1", title: "Trilha 1" }, next_lesson: null,
+  id: "a1",
+  module_id: "m1",
+  title: "Aula 1",
+  description: "Descrição atual",
+  drive_file_id: "abc123",
+  document_url: null,
+  is_doc: false,
+  duration_minutes: 30,
+  completed: false,
+  track: { id: "t1", title: "Trilha 1" },
+  next_lesson: null,
 };
 
 function renderModal(editingAula: Aula | null = AULA) {
@@ -41,6 +54,7 @@ function renderModal(editingAula: Aula | null = AULA) {
 }
 
 const campoLink = () => screen.getByPlaceholderText("https://drive.google.com/file/d/...");
+const botaoSalvar = () => screen.getByRole("button", { name: "Salvar" });
 
 beforeEach(() => {
   vi.resetAllMocks();
@@ -52,6 +66,14 @@ it("preenche descrição e link do Drive ao editar uma aula em vídeo", async ()
 
   await waitFor(() => expect(campoLink()).toHaveValue(LINK_ATUAL));
   expect(screen.getByDisplayValue("Descrição atual")).toBeInTheDocument();
+});
+
+it("bloqueia salvar enquanto os dados da aula carregam", async () => {
+  vi.mocked(getAula).mockReturnValue(new Promise(() => {}));
+  renderModal();
+
+  expect(await screen.findByRole("status")).toHaveTextContent("Carregando dados da aula...");
+  expect(botaoSalvar()).toBeDisabled();
 });
 
 it("mostra o documento atual ao editar uma aula em documento", async () => {
