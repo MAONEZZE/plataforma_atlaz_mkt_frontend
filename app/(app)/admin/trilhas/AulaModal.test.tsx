@@ -154,3 +154,18 @@ it("envia a duração digitada", async () => {
   const [, payload] = vi.mocked(adminAulas.update).mock.calls[0];
   expect(payload).toMatchObject({ duration_minutes: 45 });
 });
+
+it("envia null quando descrição e duração ficam em branco", async () => {
+  const user = userEvent.setup();
+  vi.mocked(adminAulas.update).mockResolvedValue(undefined as never);
+  renderModal();
+
+  await waitFor(() => expect(campoLink()).toHaveValue(LINK_ATUAL));
+  await user.clear(screen.getByDisplayValue("Descrição atual"));
+  await user.clear(screen.getByRole("spinbutton"));
+  await user.click(botaoSalvar());
+
+  await waitFor(() => expect(adminAulas.update).toHaveBeenCalledTimes(1));
+  const [, payload] = vi.mocked(adminAulas.update).mock.calls[0];
+  expect(payload).toMatchObject({ description: null, duration_minutes: null });
+});

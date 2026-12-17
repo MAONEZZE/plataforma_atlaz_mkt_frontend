@@ -193,11 +193,11 @@ export function AulaModal({
       const dur = data.duration_minutes;
       const payload = {
         title: data.title,
-        description: data.description || undefined,
+        description: data.description || null,
         ...(data.drive_url !== originalDriveUrl ? { drive_url: data.drive_url } : {}),
         is_doc: false,
         duration_minutes:
-          typeof dur === "number" && Number.isFinite(dur) && dur >= 0 ? Math.floor(dur) : undefined,
+          typeof dur === "number" && Number.isFinite(dur) && dur >= 0 ? Math.floor(dur) : null,
       };
       if (editingAula) {
         return adminAulas.update(editingAula.id, { ...payload, ...placement(data.order) });
