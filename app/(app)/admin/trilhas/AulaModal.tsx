@@ -244,6 +244,16 @@ export function AulaModal({
                   hidden
                   onChange={handleDocChange}
                 />
+                {detail?.is_doc && detail.drive_file_id && (
+                  <a
+                    href={detail.drive_file_id}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="text-primary inline-flex items-center gap-2 text-sm underline"
+                  >
+                    <FileText className="size-4" /> Ver documento atual
+                  </a>
+                )}
                 {docFile ? (
                   <div className="border-border bg-muted/40 flex items-center gap-2 rounded-lg border p-3">
                     <FileText className="text-muted-foreground size-5 shrink-0" />

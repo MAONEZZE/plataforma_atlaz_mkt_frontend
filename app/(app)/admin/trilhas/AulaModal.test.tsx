@@ -53,3 +53,15 @@ it("preenche descrição e link do Drive ao editar uma aula em vídeo", async ()
   await waitFor(() => expect(campoLink()).toHaveValue(LINK_ATUAL));
   expect(screen.getByDisplayValue("Descrição atual")).toBeInTheDocument();
 });
+
+it("mostra o documento atual ao editar uma aula em documento", async () => {
+  vi.mocked(getAula).mockResolvedValue({
+    ...DETALHE,
+    is_doc: true,
+    drive_file_id: "https://x.test/doc.pdf",
+  });
+  renderModal({ ...AULA, is_doc: true });
+
+  const link = await screen.findByRole("link", { name: "Ver documento atual" });
+  expect(link).toHaveAttribute("href", "https://x.test/doc.pdf");
+});
