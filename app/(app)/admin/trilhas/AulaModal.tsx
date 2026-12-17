@@ -26,8 +26,9 @@ const schema = z.object({
   description: z.string().optional(),
   drive_url: z.string().optional(),
   order: z.number().int().min(0).optional(),
+  duration_minutes: z.number().or(z.nan()).optional(),
 });
-type FormData = z.infer<typeof schema> & { duration_minutes?: number };
+type FormData = z.infer<typeof schema>;
 
 const ALLOWED_DOC = [
   "application/pdf",

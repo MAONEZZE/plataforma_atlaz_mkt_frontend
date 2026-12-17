@@ -138,3 +138,19 @@ it("invalida o cache da página da aula depois de salvar", async () => {
   await waitFor(() => expect(adminAulas.update).toHaveBeenCalledTimes(1));
   await waitFor(() => expect(client.getQueryState(["aula", "a1"])?.isInvalidated).toBe(true));
 });
+
+it("envia a duração digitada", async () => {
+  const user = userEvent.setup();
+  vi.mocked(adminAulas.update).mockResolvedValue(undefined as never);
+  renderModal();
+
+  await waitFor(() => expect(campoLink()).toHaveValue(LINK_ATUAL));
+  const duracao = screen.getByRole("spinbutton");
+  await user.clear(duracao);
+  await user.type(duracao, "45");
+  await user.click(botaoSalvar());
+
+  await waitFor(() => expect(adminAulas.update).toHaveBeenCalledTimes(1));
+  const [, payload] = vi.mocked(adminAulas.update).mock.calls[0];
+  expect(payload).toMatchObject({ duration_minutes: 45 });
+});
