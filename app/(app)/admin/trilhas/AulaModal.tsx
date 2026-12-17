@@ -4,11 +4,12 @@ import { useEffect, useRef, useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { FileUp, X, FileText } from "lucide-react";
 import { adminAulas } from "@/lib/api/admin";
-import { getTrilha, type Aula, type Trilha } from "@/lib/api/conteudo";
+import { getApiErrorMessage } from "@/lib/api/errors";
+import { getAula, getTrilha, type Aula, type Trilha } from "@/lib/api/conteudo";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -26,8 +27,9 @@ const schema = z.object({
   description: z.string().optional(),
   drive_url: z.string().optional(),
   order: z.number().int().min(0).optional(),
+  duration_minutes: z.number().or(z.nan()).optional(),
 });
-type FormData = z.infer<typeof schema> & { duration_minutes?: number };
+type FormData = z.infer<typeof schema>;
 
 const ALLOWED_DOC = [
   "application/pdf",
@@ -36,6 +38,10 @@ const ALLOWED_DOC = [
   "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
 ];
 const MAX_DOC = 50 * 1024 * 1024;
+
+function driveViewUrl(fileId: string) {
+  return `https://drive.google.com/file/d/${fileId}/view`;
+}
 
 interface AulaModalProps {
   open: boolean;
@@ -58,6 +64,7 @@ export function AulaModal({
   onSuccess,
 }: AulaModalProps) {
   const fileRef = useRef<HTMLInputElement>(null);
+  const qc = useQueryClient();
   const [mode, setMode] = useState<"video" | "doc">("video");
   const [docFile, setDocFile] = useState<File | null>(null);
   const [targetTrackId, setTargetTrackId] = useState(trackId);
@@ -72,6 +79,21 @@ export function AulaModal({
   const targetModules = targetTrack
     ? [...targetTrack.modules].sort((a, b) => a.order - b.order)
     : [];
+
+  // Detalhe da aula em edição: traz a descrição e o arquivo do Drive.
+  const {
+    data: detail,
+    isFetching: loadingDetail,
+    isError: detailFailed,
+  } = useQuery({
+    queryKey: ["aula-edicao", editingAula?.id],
+    queryFn: () => getAula(editingAula!.id),
+    enabled: open && !!editingAula,
+    staleTime: 0,
+  });
+  const originalDriveUrl =
+    detail && !detail.is_doc && detail.drive_file_id ? driveViewUrl(detail.drive_file_id) : "";
+  const ready = !editingAula || (!!detail && !loadingDetail && !detailFailed);
 
   const {
     register,
@@ -93,13 +115,13 @@ export function AulaModal({
       setTargetModuleId(moduleId);
       reset({
         title: editingAula?.title ?? "",
-        description: "",
-        drive_url: "",
+        description: detail?.description ?? "",
+        drive_url: originalDriveUrl,
         duration_minutes: editingAula?.duration_minutes ?? undefined,
         order: editingAula?.order ?? 0,
       });
     }
-  }, [open, trackId, moduleId, editingAula, reset]);
+  }, [open, trackId, moduleId, editingAula, reset, detail, originalDriveUrl]);
 
   function handleTrackChange(nextTrackId: string) {
     setTargetTrackId(nextTrackId);
@@ -144,7 +166,7 @@ export function AulaModal({
         throw new Error("Escolha o módulo de destino.");
       }
       if (mode === "doc") {
-        if (!docFile && !editingAula) {
+        if (!docFile && !detail?.is_doc) {
           throw new Error("Selecione um documento.");
         }
         let document_url: string | undefined;
@@ -172,11 +194,11 @@ export function AulaModal({
       const dur = data.duration_minutes;
       const payload = {
         title: data.title,
-        description: data.description || undefined,
-        drive_url: data.drive_url,
+        description: data.description || null,
+        ...(data.drive_url !== originalDriveUrl ? { drive_url: data.drive_url } : {}),
         is_doc: false,
         duration_minutes:
-          typeof dur === "number" && Number.isFinite(dur) && dur >= 0 ? Math.floor(dur) : undefined,
+          typeof dur === "number" && Number.isFinite(dur) && dur >= 0 ? Math.floor(dur) : null,
       };
       if (editingAula) {
         return adminAulas.update(editingAula.id, { ...payload, ...placement(data.order) });
@@ -185,10 +207,12 @@ export function AulaModal({
     },
     onSuccess: () => {
       toast.success(isMoving ? "Aula movida!" : editingAula ? "Aula atualizada!" : "Aula criada!");
+      if (editingAula) qc.invalidateQueries({ queryKey: ["aula", editingAula.id] });
       onSuccess();
       onOpenChange(false);
     },
-    onError: (err: Error) => toast.error(err.message || "Erro ao salvar aula."),
+    onError: (err: Error) =>
+      toast.error(getApiErrorMessage(err, err.message || "Erro ao salvar aula.")),
   });
 
   return (
@@ -197,146 +221,168 @@ export function AulaModal({
         <DialogHeader>
           <DialogTitle>{editingAula ? "Editar aula" : "Nova aula"}</DialogTitle>
         </DialogHeader>
-        <form
-          onSubmit={handleSubmit((d) => mut.mutate(d))}
-          className="space-y-4"
-          noValidate
-        >
-          <div className="space-y-1.5">
-            <Label>Título</Label>
-            <Input {...register("title")} />
-            {errors.title && <p className="text-xs text-danger">{errors.title.message}</p>}
-          </div>
-
-          <div className="space-y-1.5">
-            <div className="flex items-center justify-between">
-              <Label>{mode === "doc" ? "Documento" : "Descrição (opcional)"}</Label>
-              <Tabs value={mode} onValueChange={(v) => setMode(v as "video" | "doc")}>
-                <TabsList className="h-7">
-                  <TabsTrigger value="video" className="text-xs px-2.5">
-                    Vídeo
-                  </TabsTrigger>
-                  <TabsTrigger value="doc" className="text-xs px-2.5">
-                    Doc
-                  </TabsTrigger>
-                </TabsList>
-              </Tabs>
+        <form onSubmit={handleSubmit((d) => mut.mutate(d))} className="space-y-4" noValidate>
+          {editingAula && loadingDetail && (
+            <p role="status" className="text-muted-foreground text-sm">
+              Carregando dados da aula...
+            </p>
+          )}
+          {editingAula && detailFailed && !loadingDetail && (
+            <p role="alert" className="text-danger text-sm">
+              Não foi possível carregar os dados da aula. Feche e tente novamente.
+            </p>
+          )}
+          <fieldset disabled={!ready} className="min-w-0 space-y-4">
+            <div className="space-y-1.5">
+              <Label>Título</Label>
+              <Input {...register("title")} />
+              {errors.title && <p className="text-danger text-xs">{errors.title.message}</p>}
             </div>
 
-            {mode === "video" ? (
-              <Input {...register("description")} />
-            ) : (
-              <>
-                <input
-                  ref={fileRef}
-                  type="file"
-                  accept=".pdf,.txt,.doc,.docx,application/pdf,text/plain,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
-                  hidden
-                  onChange={handleDocChange}
-                />
-                {docFile ? (
-                  <div className="flex items-center gap-2 rounded-lg border border-border bg-muted/40 p-3">
-                    <FileText className="size-5 text-muted-foreground shrink-0" />
-                    <div className="flex-1 min-w-0">
-                      <p className="text-sm font-medium truncate">{docFile.name}</p>
-                      <p className="text-xs text-muted-foreground">
-                        {(docFile.size / 1024 / 1024).toFixed(2)} MB
-                      </p>
+            <div className="space-y-1.5">
+              <div className="flex items-center justify-between">
+                <Label>{mode === "doc" ? "Documento" : "Descrição (opcional)"}</Label>
+                <Tabs value={mode} onValueChange={(v) => setMode(v as "video" | "doc")}>
+                  <TabsList className="h-7">
+                    <TabsTrigger value="video" className="px-2.5 text-xs">
+                      Vídeo
+                    </TabsTrigger>
+                    <TabsTrigger value="doc" className="px-2.5 text-xs">
+                      Doc
+                    </TabsTrigger>
+                  </TabsList>
+                </Tabs>
+              </div>
+
+              {mode === "video" ? (
+                <Input {...register("description")} />
+              ) : (
+                <>
+                  <input
+                    ref={fileRef}
+                    type="file"
+                    accept=".pdf,.txt,.doc,.docx,application/pdf,text/plain,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+                    hidden
+                    onChange={handleDocChange}
+                  />
+                  {detail?.is_doc && detail.drive_file_id && (
+                    <a
+                      href={detail.drive_file_id}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="text-primary inline-flex items-center gap-2 text-sm underline"
+                    >
+                      <FileText className="size-4" /> Ver documento atual
+                    </a>
+                  )}
+                  {docFile ? (
+                    <div className="border-border bg-muted/40 flex items-center gap-2 rounded-lg border p-3">
+                      <FileText className="text-muted-foreground size-5 shrink-0" />
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate text-sm font-medium">{docFile.name}</p>
+                        <p className="text-muted-foreground text-xs">
+                          {(docFile.size / 1024 / 1024).toFixed(2)} MB
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={clearDoc}
+                        className="bg-background/80 hover:bg-background flex size-7 items-center justify-center rounded-full"
+                      >
+                        <X className="size-3.5" />
+                      </button>
                     </div>
+                  ) : (
                     <button
                       type="button"
-                      onClick={clearDoc}
-                      className="size-7 rounded-full bg-background/80 flex items-center justify-center hover:bg-background"
+                      onClick={() => fileRef.current?.click()}
+                      className="border-border text-muted-foreground hover:text-foreground hover:border-foreground flex h-24 w-full flex-col items-center justify-center gap-1 rounded-lg border border-dashed transition-colors"
                     >
-                      <X className="size-3.5" />
+                      <FileUp className="size-5" />
+                      <span className="text-sm">Escolher documento</span>
+                      <span className="text-xs">PDF, TXT, DOC ou DOCX — máx 50MB</span>
                     </button>
-                  </div>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={() => fileRef.current?.click()}
-                    className="w-full h-24 rounded-lg border border-dashed border-border flex flex-col items-center justify-center gap-1 text-muted-foreground hover:text-foreground hover:border-foreground transition-colors"
-                  >
-                    <FileUp className="size-5" />
-                    <span className="text-sm">Escolher documento</span>
-                    <span className="text-xs">PDF, TXT, DOC ou DOCX — máx 50MB</span>
-                  </button>
-                )}
-              </>
-            )}
-          </div>
-
-          {mode === "video" && (
-            <>
-              <div className="space-y-1.5">
-                <Label>URL do Google Drive</Label>
-                <Input
-                  {...register("drive_url")}
-                  placeholder="https://drive.google.com/file/d/..."
-                />
-              </div>
-              <div className="space-y-1.5">
-                <Label>Duração em minutos (opcional)</Label>
-                <Input
-                  type="number"
-                  min={0}
-                  {...register("duration_minutes", { valueAsNumber: true })}
-                />
-              </div>
-            </>
-          )}
-
-          {editingAula && (
-            <div className="grid gap-3 sm:grid-cols-2">
-              <div className="space-y-1.5">
-                <Label>Trilha</Label>
-                <select
-                  value={targetTrackId}
-                  onChange={(e) => handleTrackChange(e.target.value)}
-                  className="w-full h-9 rounded-lg border border-input bg-background text-foreground px-3 text-sm focus:outline-none focus:ring-2 focus:ring-ring/50"
-                >
-                  {trilhas.map((t) => (
-                    <option key={t.id} value={t.id}>{t.title}</option>
-                  ))}
-                </select>
-              </div>
-              <div className="space-y-1.5">
-                <Label>Módulo</Label>
-                <select
-                  value={targetModuleId}
-                  onChange={(e) => setTargetModuleId(e.target.value)}
-                  disabled={loadingModules}
-                  className="w-full h-9 rounded-lg border border-input bg-background text-foreground px-3 text-sm focus:outline-none focus:ring-2 focus:ring-ring/50 disabled:opacity-60"
-                >
-                  <option value="">
-                    {loadingModules
-                      ? "Carregando..."
-                      : targetModules.length === 0
-                        ? "Trilha sem módulos"
-                        : "Escolher módulo"}
-                  </option>
-                  {targetModules.map((m) => (
-                    <option key={m.id} value={m.id}>{m.title}</option>
-                  ))}
-                </select>
-              </div>
-              {isMoving && (
-                <p className="text-xs text-muted-foreground sm:col-span-2">
-                  A aula vai para o fim do módulo escolhido.
-                </p>
+                  )}
+                </>
               )}
             </div>
-          )}
+
+            {mode === "video" && (
+              <>
+                <div className="space-y-1.5">
+                  <Label>URL do Google Drive</Label>
+                  <Input
+                    {...register("drive_url")}
+                    placeholder="https://drive.google.com/file/d/..."
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <Label>Duração em minutos (opcional)</Label>
+                  <Input
+                    type="number"
+                    min={0}
+                    {...register("duration_minutes", { valueAsNumber: true })}
+                  />
+                </div>
+              </>
+            )}
+
+            {editingAula && (
+              <div className="grid gap-3 sm:grid-cols-2">
+                <div className="space-y-1.5">
+                  <Label>Trilha</Label>
+                  <select
+                    value={targetTrackId}
+                    onChange={(e) => handleTrackChange(e.target.value)}
+                    className="border-input bg-background text-foreground focus:ring-ring/50 h-9 w-full rounded-lg border px-3 text-sm focus:ring-2 focus:outline-none"
+                  >
+                    {trilhas.map((t) => (
+                      <option key={t.id} value={t.id}>
+                        {t.title}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div className="space-y-1.5">
+                  <Label>Módulo</Label>
+                  <select
+                    value={targetModuleId}
+                    onChange={(e) => setTargetModuleId(e.target.value)}
+                    disabled={loadingModules}
+                    className="border-input bg-background text-foreground focus:ring-ring/50 h-9 w-full rounded-lg border px-3 text-sm focus:ring-2 focus:outline-none disabled:opacity-60"
+                  >
+                    <option value="">
+                      {loadingModules
+                        ? "Carregando..."
+                        : targetModules.length === 0
+                          ? "Trilha sem módulos"
+                          : "Escolher módulo"}
+                    </option>
+                    {targetModules.map((m) => (
+                      <option key={m.id} value={m.id}>
+                        {m.title}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                {isMoving && (
+                  <p className="text-muted-foreground text-xs sm:col-span-2">
+                    A aula vai para o fim do módulo escolhido.
+                  </p>
+                )}
+              </div>
+            )}
+          </fieldset>
 
           <DialogFooter>
             <button
               type="button"
               onClick={() => onOpenChange(false)}
-              className="text-sm text-muted-foreground px-3"
+              className="text-muted-foreground px-3 text-sm"
             >
               Cancelar
             </button>
-            <Button type="submit" variant="primary" disabled={mut.isPending}>
+            <Button type="submit" variant="primary" disabled={mut.isPending || !ready}>
               {mut.isPending ? "Salvando..." : "Salvar"}
             </Button>
           </DialogFooter>
