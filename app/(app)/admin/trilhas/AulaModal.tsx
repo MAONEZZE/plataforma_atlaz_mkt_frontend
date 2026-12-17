@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { FileUp, X, FileText } from "lucide-react";
 import { adminAulas } from "@/lib/api/admin";
@@ -62,6 +62,7 @@ export function AulaModal({
   onSuccess,
 }: AulaModalProps) {
   const fileRef = useRef<HTMLInputElement>(null);
+  const qc = useQueryClient();
   const [mode, setMode] = useState<"video" | "doc">("video");
   const [docFile, setDocFile] = useState<File | null>(null);
   const [targetTrackId, setTargetTrackId] = useState(trackId);
@@ -204,6 +205,7 @@ export function AulaModal({
     },
     onSuccess: () => {
       toast.success(isMoving ? "Aula movida!" : editingAula ? "Aula atualizada!" : "Aula criada!");
+      if (editingAula) qc.invalidateQueries({ queryKey: ["aula", editingAula.id] });
       onSuccess();
       onOpenChange(false);
     },

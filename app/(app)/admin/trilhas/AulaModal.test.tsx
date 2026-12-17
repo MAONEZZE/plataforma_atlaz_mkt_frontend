@@ -125,3 +125,16 @@ it("recusa trocar de vídeo para documento sem escolher arquivo", async () => {
   await waitFor(() => expect(toast.error).toHaveBeenCalledWith("Selecione um documento."));
   expect(adminAulas.update).not.toHaveBeenCalled();
 });
+
+it("invalida o cache da página da aula depois de salvar", async () => {
+  const user = userEvent.setup();
+  vi.mocked(adminAulas.update).mockResolvedValue(undefined as never);
+  const client = renderModal();
+
+  await waitFor(() => expect(campoLink()).toHaveValue(LINK_ATUAL));
+  client.setQueryData(["aula", "a1"], DETALHE);
+  await user.click(botaoSalvar());
+
+  await waitFor(() => expect(adminAulas.update).toHaveBeenCalledTimes(1));
+  await waitFor(() => expect(client.getQueryState(["aula", "a1"])?.isInvalidated).toBe(true));
+});
