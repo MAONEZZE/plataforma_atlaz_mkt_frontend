@@ -3,6 +3,7 @@ import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, expect, it, vi } from "vitest";
 import { toast } from "sonner";
+import { AxiosError, type AxiosResponse } from "axios";
 import { adminAulas } from "@/lib/api/admin";
 import { getAula, type Aula, type AulaDetalhe } from "@/lib/api/conteudo";
 import { AulaModal } from "./AulaModal";
@@ -153,6 +154,22 @@ it("envia a duração digitada", async () => {
   await waitFor(() => expect(adminAulas.update).toHaveBeenCalledTimes(1));
   const [, payload] = vi.mocked(adminAulas.update).mock.calls[0];
   expect(payload).toMatchObject({ duration_minutes: 45 });
+});
+
+it("mostra a mensagem do backend quando salvar é recusado", async () => {
+  const user = userEvent.setup();
+  vi.mocked(adminAulas.update).mockRejectedValue(
+    new AxiosError("Request failed", "ERR_BAD_REQUEST", undefined, undefined, {
+      status: 400,
+      data: { error: { code: "DRIVE_FILE_NOT_ACCESSIBLE", message: "O arquivo é privado." } },
+    } as AxiosResponse),
+  );
+  renderModal();
+
+  await waitFor(() => expect(campoLink()).toHaveValue(LINK_ATUAL));
+  await user.click(botaoSalvar());
+
+  await waitFor(() => expect(toast.error).toHaveBeenCalledWith("O arquivo é privado."));
 });
 
 it("envia null quando descrição e duração ficam em branco", async () => {

@@ -8,6 +8,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { FileUp, X, FileText } from "lucide-react";
 import { adminAulas } from "@/lib/api/admin";
+import { getApiErrorMessage } from "@/lib/api/errors";
 import { getAula, getTrilha, type Aula, type Trilha } from "@/lib/api/conteudo";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -210,7 +211,8 @@ export function AulaModal({
       onSuccess();
       onOpenChange(false);
     },
-    onError: (err: Error) => toast.error(err.message || "Erro ao salvar aula."),
+    onError: (err: Error) =>
+      toast.error(getApiErrorMessage(err, err.message || "Erro ao salvar aula.")),
   });
 
   return (
