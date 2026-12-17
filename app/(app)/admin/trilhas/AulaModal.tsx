@@ -78,7 +78,11 @@ export function AulaModal({
     : [];
 
   // Detalhe da aula em edição: traz a descrição e o arquivo do Drive.
-  const { data: detail, isFetching: loadingDetail } = useQuery({
+  const {
+    data: detail,
+    isFetching: loadingDetail,
+    isError: detailFailed,
+  } = useQuery({
     queryKey: ["aula-edicao", editingAula?.id],
     queryFn: () => getAula(editingAula!.id),
     enabled: open && !!editingAula,
@@ -86,7 +90,7 @@ export function AulaModal({
   });
   const originalDriveUrl =
     detail && !detail.is_doc && detail.drive_file_id ? driveViewUrl(detail.drive_file_id) : "";
-  const ready = !editingAula || (!!detail && !loadingDetail);
+  const ready = !editingAula || (!!detail && !loadingDetail && !detailFailed);
 
   const {
     register,
@@ -216,6 +220,11 @@ export function AulaModal({
           {editingAula && loadingDetail && (
             <p role="status" className="text-muted-foreground text-sm">
               Carregando dados da aula...
+            </p>
+          )}
+          {editingAula && detailFailed && !loadingDetail && (
+            <p role="alert" className="text-danger text-sm">
+              Não foi possível carregar os dados da aula. Feche e tente novamente.
             </p>
           )}
           <fieldset disabled={!ready} className="min-w-0 space-y-4">

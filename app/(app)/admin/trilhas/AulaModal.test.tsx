@@ -87,3 +87,13 @@ it("mostra o documento atual ao editar uma aula em documento", async () => {
   const link = await screen.findByRole("link", { name: "Ver documento atual" });
   expect(link).toHaveAttribute("href", "https://x.test/doc.pdf");
 });
+
+it("avisa e bloqueia salvar quando a busca da aula falha", async () => {
+  vi.mocked(getAula).mockRejectedValue(new Error("falha"));
+  renderModal();
+
+  expect(await screen.findByRole("alert")).toHaveTextContent(
+    "Não foi possível carregar os dados da aula. Feche e tente novamente.",
+  );
+  expect(botaoSalvar()).toBeDisabled();
+});
