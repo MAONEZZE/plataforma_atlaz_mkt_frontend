@@ -163,7 +163,7 @@ export function AulaModal({
         throw new Error("Escolha o módulo de destino.");
       }
       if (mode === "doc") {
-        if (!docFile && !editingAula) {
+        if (!docFile && !detail?.is_doc) {
           throw new Error("Selecione um documento.");
         }
         let document_url: string | undefined;

@@ -2,6 +2,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, expect, it, vi } from "vitest";
+import { toast } from "sonner";
 import { adminAulas } from "@/lib/api/admin";
 import { getAula, type Aula, type AulaDetalhe } from "@/lib/api/conteudo";
 import { AulaModal } from "./AulaModal";
@@ -111,4 +112,16 @@ it("não envia o link do Drive quando ele não mudou", async () => {
   await waitFor(() => expect(adminAulas.update).toHaveBeenCalledTimes(1));
   const [, payload] = vi.mocked(adminAulas.update).mock.calls[0];
   expect(payload).not.toHaveProperty("drive_url");
+});
+
+it("recusa trocar de vídeo para documento sem escolher arquivo", async () => {
+  const user = userEvent.setup();
+  renderModal();
+
+  await waitFor(() => expect(campoLink()).toHaveValue(LINK_ATUAL));
+  await user.click(screen.getByRole("tab", { name: "Doc" }));
+  await user.click(botaoSalvar());
+
+  await waitFor(() => expect(toast.error).toHaveBeenCalledWith("Selecione um documento."));
+  expect(adminAulas.update).not.toHaveBeenCalled();
 });
